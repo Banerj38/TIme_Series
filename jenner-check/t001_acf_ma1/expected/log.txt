@@ -1,0 +1,342 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          dm 'log;clear;output;clear;odsresults;clear';
+5
+6          *******************************************************Create data******************************************;
+7
+8          data normal;
+9          seed =1976;
+10         call streaminit(seed);
+11         do obs = 1 to 501;
+12         e = rand ('normal',0,2);
+13         output;
+14         end;
+15         drop seed;
+16         run;
+NOTE: DATA WORK.NORMAL
+
+
+NOTE: The data set WORK.NORMAL has 501 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+17
+18         data ma1;
+19         set normal;
+20         u=e+ 0.3*lag1(e);
+21         run;
+NOTE: DATA WORK.MA1
+
+NOTE: Missing values were generated as a result of performing an operation on missing values.
+      Each place is given by: (Number of times) at (Line):(Column).
+      1 at 20:4   1 at 20:9
+
+NOTE: There were 100 observations read from the data set WORK.NORMAL.
+NOTE: The data set WORK.MA1 has 100 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+22
+23
+24
+25         *********************************************************Create lags ********************************************;
+26         *Lag Macro*;
+27         %macro lag(vars, lags);
+28         	%let m = %sysfunc(countw(&vars));
+29         	%do i=1 %to &m;
+30         		%let var = %scan(&vars,&i);
+31
+32         		%do j=1 %to &lags;
+33         			%do;
+34         				lag_&var.&j = lag&j(&var);
+35         			%end;
+36         		%end;
+37         	%end;
+38         %mend lag;
+39         *using lag macro to create lag columns;
+40         data ma15;
+41         	set ma1;
+42         	%lag(u, 15);  /* variables to create lag_xxx to var xxx */
+43         	drop obs e;
+44         	If _N_ = 1 then delete;
+45         run;
+NOTE: DATA WORK.MA15
+
+
+NOTE: There were 100 observations read from the data set WORK.MA1.
+NOTE: The data set WORK.MA15 has 99 observations and 16 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+46
+47
+48         *****************************************************Calculate Autocorrelations*********************************;
+49         proc sql noprint;
+50         select mean(u) into :average from ma15;
+51         quit;
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+52
+53         data acf;
+54         set ma15;
+55         array lags[*] lag_u1-lag_u15;
+56         array lagDif[15];
+57         array lagx[15];
+58         U0 = (u-&average);
+59         U02=U0**2;
+60         do i=1 to 15;
+61         lagdif[i]=lags[i] - &average;
+62         lagx[i]=U0*lagdif[i];
+63         end;
+64         drop lagDif1-lagDif15 lag_u1-lag_u15 u U0 i;
+65         run;
+NOTE: DATA WORK.ACF
+
+NOTE: Missing values were generated as a result of performing an operation on missing values.
+      Each place is given by: (Number of times) at (Line):(Column).
+      120 at 62:11
+
+NOTE: There were 99 observations read from the data set WORK.MA15.
+NOTE: The data set WORK.ACF has 99 observations and 16 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+66
+67         proc summary data=acf;
+68         var lagx1--U02;
+69         output out=totals sum=;
+70         run;
+NOTE: PROC SUMMARY
+NOTE: Output dataset WORK.TOTALS has 1 observations and 18 variables.
+NOTE: PROC SUMMARY statement used.
+71
+72         data acf_res;
+73         set totals;
+74         array lags[*] lagx1-lagx15;
+75         array acfs[15];
+76         do i=1 to 15;
+77         acfs[i]=lags[i]/U02;
+78         end;
+79         keep acfs1-acfs15;
+80         run;
+NOTE: DATA WORK.ACF_RES
+
+
+NOTE: There were 1 observations read from the data set WORK.TOTALS.
+NOTE: The data set WORK.ACF_RES has 1 observations and 15 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+81
+82         proc transpose data=acf_res out=want;
+83         run;
+NOTE: PROC TRANSPOSE data=WORK.ACF_RES
+
+NOTE: The data set WORK.WANT has 15 observations and 2 variables.
+84
+85         data acfs;
+86         set want;
+87         lags=_n_;
+88         rename col1=ACF;
+89         run;
+NOTE: DATA WORK.ACFS
+
+
+NOTE: There were 15 observations read from the data set WORK.WANT.
+NOTE: The data set WORK.ACFS has 15 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+90
+91
+92
+93         ******************************************Print Final Calculated ACF********************************;
+94
+95         ********************************************************CI calculation & Print CI with AFCs ********************************;
+96         data acfs_cum;
+97           set acfs;
+98           p2=ACF**2;
+99           by lags notsorted;
+100           sumbylags+p2;
+101        run;
+NOTE: DATA WORK.ACFS_CUM
+
+
+NOTE: There were 15 observations read from the data set WORK.ACFS.
+NOTE: The data set WORK.ACFS_CUM has 15 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+102
+103        data CI;
+104        	set acfs_cum;
+105        	 v=1/500*(1+p2);
+106        	 sd=sqrt(v);
+107        	 CIP=1.96*sd;
+108        	 CIN=0-CIP;
+109        run;
+NOTE: DATA WORK.CI
+
+
+NOTE: There were 15 observations read from the data set WORK.ACFS_CUM.
+NOTE: The data set WORK.CI has 15 observations and 9 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+110
+111        proc print data=CI;
+112        var lags ACF CIP CIN;
+113        run;
+NOTE: PROC PRINT data=WORK.CI
+
+
+NOTE: There were 15 observations read from the data set WORK.CI.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+114
+115
+116         *******************************************************CI Plot of AFCs*****************************************************;
+117        proc sgplot data=CI;
+118        band x=lags lower=CIN upper=CIP / transparency=0.5;
+119        series x=lags y=ACF;
+120        run;
+NOTE: PROC SGPLOT data=WORK.CI
+
+NOTE: PROC SGPLOT output written to: ./ods_output/sgplot.svg
+121
+122
+123        proc sgplot data=CI;
+124          vbarparm category=lags response=ACF / barwidth=0.3 limitupper=CIP limitlower=CIN
+125                   datalabel datalabelpos=top;
+126          yaxis grid;
+127        run;
+NOTE: PROC SGPLOT data=WORK.CI
+
+NOTE: PROC SGPLOT output written to: ./ods_output/sgplot1.svg
+128
+129
+130        *******************************************************Using ready built code*****************************************************;
+131        proc timeseries data=ma1 plots=corr outcorr=corr_pvals;
+132           var u;
+133          corr lag n acf pacf acfstd acfprob pacfprob / nlag=15;
+134        run;
+NOTE: PROC TIMESERIES data=WORK.MA1
+
+NOTE: Variable: u
+NOTE: Number of Observations: 100
+NOTE: Seasonality: 1
+NOTE: Decomposition Mode: multoradd
+NOTE: The data set WORK.CORR_PVALS has 16 observations and 8 variables.
+NOTE: ODS plot written: ./ods_output/timeseries_corr.svg
+135
+136        *************************************************************Partial Autocorrelation****************************************;
+137        *Noted slight difference with sas because sas uses  Yule-Walker approximation  method for PAC calculation;
+138
+139         proc reg data=ma15 outest=est;
+140              m1: model u=lag_u1-lag_u15/noint;
+141        run;
+142        proc print data=est;
+NOTE: PROC REG data=WORK.MA15
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.EST written with 1 observations.
+143           run;
+NOTE: PROC PRINT data=WORK.EST
+
+
+NOTE: There were 1 observations read from the data set WORK.EST.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+144
+145        Data pacf_res;
+146         set est;
+147         keep lag_u1-lag_u15;
+148         run;
+NOTE: DATA WORK.PACF_RES
+
+
+NOTE: There were 1 observations read from the data set WORK.EST.
+NOTE: The data set WORK.PACF_RES has 1 observations and 15 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+149
+150        proc transpose data=pacf_res out=want;
+151        run;
+NOTE: PROC TRANSPOSE data=WORK.PACF_RES
+
+NOTE: The data set WORK.WANT has 15 observations and 2 variables.
+152
+153        data pacfs;
+154        set want;
+155        lags=_n_;
+156        rename col1=PACF;
+157        run;
+NOTE: DATA WORK.PACFS
+
+
+NOTE: There were 15 observations read from the data set WORK.WANT.
+NOTE: The data set WORK.PACFS has 15 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+158
+159
+160        ******************************************Print Final Calculated PACF********************************;
+161
+162        ********************************************************CI calculation & Print CI with PAFCs ********************************;
+163        data CI;
+164        	set pacfs;
+165        	 v=1/500;
+166        	 sd=sqrt(v);
+167        	 CIP=1.96*sd;
+168        	 CIN=0-CIP;
+169        run;
+NOTE: DATA WORK.CI
+
+
+NOTE: There were 15 observations read from the data set WORK.PACFS.
+NOTE: The data set WORK.CI has 15 observations and 7 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+170
+171        proc print data=CI;
+172        var lags PACF CIP CIN;
+173        run;
+NOTE: PROC PRINT data=WORK.CI
+
+
+NOTE: There were 15 observations read from the data set WORK.CI.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+174
+175
+176         *******************************************************CI Plot of AFCs*****************************************************;
+177        proc sgplot data=CI;
+178        band x=lags lower=CIN upper=CIP / transparency=0.5;
+179        series x=lags y=PACF;
+180        run;
+NOTE: PROC SGPLOT data=WORK.CI
+
+NOTE: PROC SGPLOT output written to: ./ods_output/sgplot2.svg
+181
+182
+183        proc sgplot data=CI;
+184          vbarparm category=lags response=PACF / barwidth=0.3 limitupper=CIP limitlower=CIN
+185                   datalabel datalabelpos=top;
+186          yaxis grid;
+187        run;
+NOTE: PROC SGPLOT data=WORK.CI
+
+NOTE: PROC SGPLOT output written to: ./ods_output/sgplot3.svg
+NOTE: ODS plot written: ./ods_output/reg_diagnostics.svg
+NOTE: ODS plot written: ./ods_output/reg_residuals.svg
+NOTE: ODS plot written: ./ods_output/reg_residuals2.svg
+NOTE: ODS plot written: ./ods_output/reg_residuals3.svg

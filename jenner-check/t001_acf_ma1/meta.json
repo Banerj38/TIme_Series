@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_acf_ma1",
+  "source_file": "ACF_Code.sas",
+  "source_blob_sha": "c4c9ec63b515ede74adbc560243a83e71c0e3e22",
+  "source_commit": "c4418729be187d88769509695a169d2beec0cde4",
+  "notes": "ACF_Code.sas run unmodified; autoexec caps rows with options obs=100; no data files needed (data simulated in-script)"
+}
