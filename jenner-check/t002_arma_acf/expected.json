@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-05T05:30:49.949690Z",
+  "_captured_run_id": "r_bc1ad6a7a910403a8c5dc180e033f1d2",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK.CI has 15 observations and 7 variables.",
+    "NOTE: The data set WORK.PACFS has 15 observations and 3 variables.",
+    "NOTE: PROC SGPLOT data=WORK.CI"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

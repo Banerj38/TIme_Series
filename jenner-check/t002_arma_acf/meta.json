@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_arma_acf",
+  "source_file": "ARMA.sas",
+  "source_blob_sha": "dc1d28e02379be9c7f63a9b1dd3417aebe5be7b1",
+  "source_commit": "c4418729be187d88769509695a169d2beec0cde4",
+  "notes": "ARMA.sas run unmodified; autoexec caps rows with options obs=100; no data files needed (data simulated in-script)"
+}
